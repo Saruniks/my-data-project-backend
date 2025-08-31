@@ -11,9 +11,10 @@
     "esbuild": "^0.25.9"
   },
   "scripts": {
-    "start": "node index.js",
+    "start": "node local.js",
     "build": "esbuild index.js --bundle --platform=node --target=node18 --outfile=dist/index.js",
-    "deploy": "npm run build && aws lambda update-function-code --function-name my-data-function --zip-file fileb://dist/index.zip",
+    "package": "npm run build && cd dist && zip -r index.zip index.js && cd ..",
+    "cdk-package": "mkdir -p dist && cp index.js package.json dist/ && cd dist && npm install --production && zip -r lambda-asset.zip . && cd ..",
     "test": "echo \"Error: no test specified\" && exit 1"
   }
 }

@@ -1,9 +1,10 @@
 const { DsqlSigner } = require("@aws-sdk/dsql-signer");
 const { Client } = require('pg');
 
+/**
+ * Generates an authentication token for Aurora DSQL
+ */
 async function generateToken(hostname, region) {
-    console.log('Generating token with:', { hostname, region });
-    
     if (!hostname) {
         throw new Error('Database hostname is empty or undefined');
     }
@@ -12,70 +13,49 @@ async function generateToken(hostname, region) {
         hostname,
         region,
     });
+    
     try {
-        console.log('Calling getDbConnectAdminAuthToken()...');
-        const token = await signer.getDbConnectAdminAuthToken();
-        console.log('Token generated successfully (length):', token ? token.length : 0);
-        console.log(`Token 0: ${token}`);
-        return token;
+        return await signer.getDbConnectAdminAuthToken();
     } catch (error) {
-        console.error("Failed to generate token: ", error);
-        // Log more details about the error
-        if (error.stack) {
-            console.error("Error stack:", error.stack);
-        }
+        console.error("Failed to generate token:", error);
         throw error;
     }
 }
 
+/**
+ * Connects to Aurora DSQL database using token authentication
+ */
 async function connectToDatabase(endpoint, token) {
     const client = new Client({
         host: endpoint,
-        port: '5432',
+        port: 5432,
         database: 'postgres',
         user: 'admin',
         password: token,
         ssl: true
     });
     
-    console.log('Attempting to connect to database...');
-    try {
-        await client.connect();
-        console.log('Successfully connected to database!');
-        return client;
-    } catch (err) {
-        console.error('Database connection error:', err.message);
-        console.error('Full error object:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
-        throw err;
-    }
+    await client.connect();
+    return client;
 }
 
+/**
+ * Lambda handler function
+ */
 exports.handler = async (event) => {
-    console.log('Event:', JSON.stringify(event, null, 2));
-    
     const databaseEndpoint = process.env.DATABASE_ENDPOINT;
-    const region = 'us-east-1'; // Hardcoded as mentioned
-    
-    console.log('=== DEBUG INFO ===');
-    console.log('Database Endpoint:', databaseEndpoint);
-    console.log('Region:', region);
-    console.log('Environment Variables:', JSON.stringify(process.env, (key, value) => 
-        // Redact sensitive values but keep keys for debugging
-        key === 'AWS_SECRET_ACCESS_KEY' || key === 'AWS_SESSION_TOKEN' ? '[REDACTED]' : value
-    ));
-    
+    const region = process.env.AWS_REGION || 'us-east-1';
     let dbResult = {};
     let client;
     
     // Validate environment variables
     if (!databaseEndpoint) {
-        console.error('DATABASE_ENDPOINT environment variable is not set');
         return {
             statusCode: 500,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 message: 'Configuration error',
-                error: 'DATABASE_ENDPOINT environment variable is not set or empty'
+                error: 'DATABASE_ENDPOINT environment variable is not set'
             })
         };
     }
@@ -83,9 +63,6 @@ exports.handler = async (event) => {
     try {
         const token = await generateToken(databaseEndpoint, region);
         client = await connectToDatabase(databaseEndpoint, token);
-        
-        // Check if record exists and create/increment it
-        const counterId = 'visitor_counter';
         
         // Create table if it doesn't exist
         await client.query(`
@@ -102,19 +79,16 @@ exports.handler = async (event) => {
             ON CONFLICT (id) 
             DO UPDATE SET count = counters.count + 1
             RETURNING *
-        `, [counterId]);
-        
-        const counter = result.rows[0];
+        `, ['visitor_counter']);
         
         dbResult = {
             success: true,
-            message: "Successfully updated counter",
-            counter: counter
+            counter: result.rows[0]
         };
     } catch (error) {
+        console.error('Operation failed:', error);
         dbResult = {
             success: false,
-            message: "Failed to interact with database",
             error: error.message
         };
     } finally {
@@ -126,13 +100,12 @@ exports.handler = async (event) => {
     return {
         statusCode: 200,
         headers: {
-            'Content-Type': 'application/json',
+            'Content-Type': 'application/json'
         },
         body: JSON.stringify({
             message: 'Hello from Lambda!',
             timestamp: new Date().toISOString(),
-            dbResult: dbResult,
-            event: event
+            dbResult
         })
     };
 };

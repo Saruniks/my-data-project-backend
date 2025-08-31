@@ -1,23 +1,22 @@
-// local.js
 require('dotenv').config();
+const { handler } = require('./index');
 
-// Set up mock event for local testing
+// Mock event for testing locally
 const mockEvent = {
-  // Add any mock event data needed for testing
-  requestContext: {
-    identity: {
-      sourceIp: '127.0.0.1'
-    }
-  },
-  path: '/visit',
-  httpMethod: 'GET',
-  headers: {
-    'User-Agent': 'Local Test'
-  }
+  version: "2.0",
+  routeKey: "$default",
+  rawPath: "/"
 };
 
-// Import and run the handler
-const { handler } = require('./index');
-handler(mockEvent)
-  .then(response => console.log('Response:', JSON.stringify(response, null, 2)))
-  .catch(error => console.error('Error:', error));
+// Execute the handler
+async function runLocal() {
+  try {
+    console.log('Starting local execution...');
+    const response = await handler(mockEvent);
+    console.log('Response:', JSON.stringify(response, null, 2));
+  } catch (error) {
+    console.error('Execution failed:', error);
+  }
+}
+
+runLocal();
